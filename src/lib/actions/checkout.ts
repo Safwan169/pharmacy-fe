@@ -105,6 +105,8 @@ export async function checkout(request: CheckoutRequest): Promise<CheckoutResult
           ? t("checkout.tenderedShort")
           : reason === "customer_required"
             ? t("checkout.customerRequired")
+          : reason === "phone_required"
+            ? t("checkout.phoneRequired")
             : reason === "bank_required"
               ? t("checkout.bankRequired")
               : reason === "bank_not_configured"

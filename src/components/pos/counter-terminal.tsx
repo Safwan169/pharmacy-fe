@@ -482,6 +482,9 @@ export function CounterTerminal({
     if (payment.method === "due" && !payment.customer) {
       return t("pos.pickCustomer");
     }
+    if (payment.method === "due" && payment.customer && !payment.customer.phone?.trim()) {
+      return t("pos.phoneRequired");
+    }
     if (payment.method === "bank" && !payment.bankName) {
       return t("payment.chooseBank");
     }

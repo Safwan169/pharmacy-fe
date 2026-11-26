@@ -335,12 +335,19 @@ export function CustomerPicker({ value, onChange }: { value: Customer | null; on
       <div className="space-y-2 rounded-lg border border-border p-3">
         <p className="text-xs font-medium">{t("payment.newCustomer")}</p>
         <Input placeholder={t("th.name")} value={newName} onChange={(e) => setNewName(e.target.value)} maxLength={100} autoFocus />
-        <Input placeholder={t("th.phone")} inputMode="tel" value={newPhone} onChange={(e) => setNewPhone(e.target.value)} maxLength={20} />
+        <Input
+          placeholder={`${t("th.phone")} (${t("common.required")})`}
+          inputMode="tel"
+          value={newPhone}
+          onChange={(e) => setNewPhone(e.target.value)}
+          maxLength={20}
+          required
+        />
         {error && <p className="text-xs text-danger">{error}</p>}
         <div className="flex gap-2">
           <button
             type="button"
-            disabled={pending || !newName.trim()}
+            disabled={pending || !newName.trim() || !newPhone.trim()}
             onClick={() =>
               start(async () => {
                 const r = await quickAddCustomer(newName, newPhone);

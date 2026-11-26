@@ -24,6 +24,8 @@ function reasonMessage(error: ApiError, t: Translate): string {
       return t("customerAction.hasDue");
     case "overpayment":
       return t("customerAction.overpayment");
+    case "phone_required":
+      return t("customerAction.phoneRequired");
     default:
       return error.message;
   }
