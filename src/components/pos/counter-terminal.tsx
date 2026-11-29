@@ -1183,6 +1183,8 @@ function ItemSearch({
     unit: CounterUnit;
     addToBasket: boolean;
   } | null>(null);
+  const [priceSetupItem, setPriceSetupItem] =
+    useState<CounterSearchResult | null>(null);
   const [stockToast, setStockToast] = useState<string | null>(null);
   const rowRefs = useRef(new Map<number, HTMLLIElement>());
   const focusReturnId = useRef<number | null>(null);
@@ -1596,13 +1598,13 @@ function ItemSearch({
                   "relative rounded-lg px-1 py-3 transition-colors",
                   priced
                     ? "cursor-pointer hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50"
-                    : "cursor-not-allowed text-muted/70 opacity-60",
+                    : "cursor-pointer text-muted/70 hover:bg-slate-50 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-primary/50",
                   added && "animate-add-flash",
                   current?.id === item.id && "bg-primary/5 ring-1 ring-primary/40 hover:bg-primary/5",
                 )}
-                tabIndex={priced ? 0 : -1}
-                aria-disabled={!priced}
-                aria-keyshortcuts={priced ? "Enter" : undefined}
+                role={priced ? undefined : "button"}
+                tabIndex={0}
+                aria-keyshortcuts={priced ? "Enter" : "Enter Space"}
                 ref={(element) => {
                   if (element) rowRefs.current.set(item.id, element);
                   else rowRefs.current.delete(item.id);
@@ -1616,8 +1618,22 @@ function ItemSearch({
                     );
                   }
                 }}
+                onKeyDown={(event) => {
+                  if (
+                    !priced &&
+                    (event.key === "Enter" || event.key === " ")
+                  ) {
+                    event.preventDefault();
+                    event.stopPropagation();
+                    setPriceSetupItem(item);
+                  }
+                }}
                 onClick={(event) => {
-                  if (!priced || (event.target as HTMLElement).closest("button, select, input, textarea, a")) {
+                  if ((event.target as HTMLElement).closest("button, select, input, textarea, a")) {
+                    return;
+                  }
+                  if (!priced) {
+                    setPriceSetupItem(item);
                     return;
                   }
                   const unit =
@@ -1736,6 +1752,14 @@ function ItemSearch({
                   </div>
                 )}
 
+                {!priced && (
+                  <span
+                    className="mt-2 inline-flex min-h-8 items-center rounded-full border border-warning/40 bg-warning/5 px-3 text-xs font-medium text-foreground"
+                  >
+                    {t("pos.priceStockAction")}
+                  </span>
+                )}
+
                 {added && (
                   <span
                     aria-hidden
@@ -1777,6 +1801,26 @@ function ItemSearch({
             }}
           />
         )}
+        {priceSetupItem && (
+          <PriceAndStockModal
+            item={priceSetupItem}
+            onDismiss={() => setPriceSetupItem(null)}
+            onError={(message) => {
+              setPriceSetupItem(null);
+              setStockToast(message);
+            }}
+            onSaved={(updatedItem, unit) => {
+              setState((currentState) => ({
+                ...currentState,
+                results: currentState.results.map((resultItem) =>
+                  resultItem.id === updatedItem.id ? updatedItem : resultItem,
+                ),
+              }));
+              onSelect(updatedItem, unit, 1, rowRefs.current.get(updatedItem.id));
+              setPriceSetupItem(null);
+            }}
+          />
+        )}
         {stockToast && (
           <Alert tone="error" className="fixed right-4 bottom-4 z-[60] max-w-sm shadow-lg">
             {stockToast}
@@ -1784,6 +1828,222 @@ function ItemSearch({
         )}
       </CardBody>
     </Card>
+  );
+}
+
+function PriceAndStockModal({
+  item,
+  onDismiss,
+  onError,
+  onSaved,
+}: {
+  item: CounterSearchResult;
+  onDismiss: () => void;
+  onError: (message: string) => void;
+  onSaved: (item: CounterSearchResult, unit: CounterUnit) => void;
+}) {
+  const [sellingPrice, setSellingPrice] = useState("");
+  const [purchaseCost, setPurchaseCost] = useState("");
+  const [quantity, setQuantity] = useState("1");
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState("");
+  const t = useT();
+  const parsedQuantity = Number(quantity);
+  const validMoney = (value: string) =>
+    /^\d{1,8}(?:\.\d{1,2})?$/.test(value.trim());
+  const sellingMinor = Math.round(Number(sellingPrice) * 100);
+  const costMinor = Math.round(Number(purchaseCost) * 100);
+  const minimumMinor =
+    item.minimumPrice === null ? null : Math.round(item.minimumPrice * 100);
+  const belowMinimum =
+    sellingPrice.trim() !== "" &&
+    minimumMinor !== null &&
+    sellingMinor < minimumMinor;
+  const valid =
+    validMoney(sellingPrice) &&
+    validMoney(purchaseCost) &&
+    Number.isSafeInteger(parsedQuantity) &&
+    parsedQuantity > 0 &&
+    Number.isSafeInteger(sellingMinor) &&
+    Number.isSafeInteger(costMinor) &&
+    Number.isSafeInteger(costMinor * parsedQuantity) &&
+    !belowMinimum;
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key === "Escape" && !saving) onDismiss();
+    };
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [onDismiss, saving]);
+
+  async function submit(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    if (!valid || saving) return;
+    setSaving(true);
+    setError("");
+    let receiptSaved = false;
+
+    try {
+      const result = await receiveStock({
+        source_type: "supplier",
+        paid_amount: (costMinor * parsedQuantity) / 100,
+        paid_method: "cash",
+        paid_from_drawer: true,
+        items: [
+          {
+            variant_id: item.id,
+            quantity: parsedQuantity,
+            unit_cost: costMinor / 100,
+            sell_prices: [
+              {
+                unit_name: item.baseUnit,
+                qty_in_base: 1,
+                price: sellingMinor / 100,
+              },
+            ],
+          },
+        ],
+      });
+      if (result.status === "error") {
+        setError(result.message);
+        setSaving(false);
+        return;
+      }
+      if (result.status === "rejected") {
+        setError(result.problems.map((problem) => problem.message).join(" "));
+        setSaving(false);
+        return;
+      }
+
+      receiptSaved = true;
+      const refreshed = await getCounterItemById(item.id);
+      if (refreshed.status !== "success") {
+        onError(t("pos.priceStockRefreshFailed"));
+        return;
+      }
+      const unit =
+        refreshed.item.units.find(
+          (candidate) =>
+            candidate.name.toLowerCase() === item.baseUnit.toLowerCase(),
+        ) ?? refreshed.item.units[0];
+      if (!unit) {
+        onError(t("pos.priceStockUnitMissing"));
+        return;
+      }
+      onSaved(refreshed.item, unit);
+    } catch (reason) {
+      if (receiptSaved) {
+        onError(t("pos.priceStockRefreshFailed"));
+        return;
+      }
+      setError(
+        reason instanceof Error ? reason.message : t("pos.searchFailed"),
+      );
+      setSaving(false);
+    }
+  }
+
+  return (
+    <ModalShell
+      label={t("pos.priceStockTitle")}
+      onDismiss={() => {
+        if (!saving) onDismiss();
+      }}
+    >
+      <Card className="w-full max-w-md overflow-hidden">
+        <CardHeader
+          title={t("pos.priceStockTitle")}
+          description={t("pos.priceStockDescription")}
+          action={
+            <Button
+              type="button"
+              variant="ghost"
+              size="sm"
+              aria-label={t("common.close")}
+              onClick={onDismiss}
+              disabled={saving}
+            >
+              <X className="h-4 w-4" aria-hidden />
+            </Button>
+          }
+        />
+        <CardBody>
+          <form onSubmit={(event) => void submit(event)} className="space-y-4">
+            <div className="rounded-lg bg-background p-3">
+              <p className="text-sm font-medium">{item.name}</p>
+              <p className="mt-0.5 text-xs text-muted">
+                {item.dosageForm} · {item.baseUnit}
+              </p>
+            </div>
+            <label className="block space-y-1.5 text-sm font-medium">
+              {t("pos.sellPricePer", { unit: item.baseUnit })}
+              <input
+                autoFocus
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={sellingPrice}
+                onChange={(event) => setSellingPrice(event.target.value)}
+                required
+                className="h-10 w-full rounded-lg border border-border bg-surface px-3 font-normal focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </label>
+            {belowMinimum && (
+              <Alert tone="error">
+                {t("pos.priceBelowMinimum", {
+                  minimum: formatCurrency(item.minimumPrice ?? 0),
+                })}
+              </Alert>
+            )}
+            <label className="block space-y-1.5 text-sm font-medium">
+              {t("pos.costPricePer", { unit: item.baseUnit })}
+              <input
+                type="number"
+                min="0"
+                step="0.01"
+                inputMode="decimal"
+                value={purchaseCost}
+                onChange={(event) => setPurchaseCost(event.target.value)}
+                required
+                className="h-10 w-full rounded-lg border border-border bg-surface px-3 font-normal focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </label>
+            <label className="block space-y-1.5 text-sm font-medium">
+              {t("pos.quantityToReceive", { unit: item.baseUnit })}
+              <input
+                type="number"
+                min="1"
+                step="1"
+                inputMode="numeric"
+                value={quantity}
+                onChange={(event) => setQuantity(event.target.value)}
+                required
+                className="h-10 w-full rounded-lg border border-border bg-surface px-3 font-normal focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/20"
+              />
+            </label>
+            <p className="rounded-lg border border-warning/30 bg-warning/5 p-3 text-xs text-muted">
+              {t("pos.priceStockCashNote")}
+            </p>
+            {error && <Alert tone="error">{error}</Alert>}
+            <div className="flex justify-end gap-2">
+              <Button
+                type="button"
+                variant="ghost"
+                onClick={onDismiss}
+                disabled={saving}
+              >
+                {t("common.cancel")}
+              </Button>
+              <Button type="submit" disabled={!valid || saving}>
+                {saving ? t("pos.priceStockSaving") : t("pos.priceStockSave")}
+              </Button>
+            </div>
+          </form>
+        </CardBody>
+      </Card>
+    </ModalShell>
   );
 }
 
