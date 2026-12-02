@@ -12,6 +12,7 @@ export interface HeldSale {
   lines: HeldLine[];
   discountType: DiscountType;
   discountValue: string;
+  customerPhone?: string;
 }
 
 export interface HeldLine {
@@ -46,8 +47,8 @@ export function splitLine(line: Pick<HeldLine, "unitPrice" | "nextPrice" | "qtyI
 const KEY = "pharmacy.heldSales";
 
 /** Stamps a parked basket with an id and the time it was set aside. */
-export function newHeldSale(label: string, lines: HeldLine[], discountType: DiscountType, discountValue: string): HeldSale {
-  return { id: `${Date.now()}`, label, heldAt: new Date().toISOString(), lines, discountType, discountValue };
+export function newHeldSale(label: string, lines: HeldLine[], discountType: DiscountType, discountValue: string, customerPhone = ""): HeldSale {
+  return { id: `${Date.now()}`, label, heldAt: new Date().toISOString(), lines, discountType, discountValue, customerPhone };
 }
 
 export function loadHeldSales(): HeldSale[] {

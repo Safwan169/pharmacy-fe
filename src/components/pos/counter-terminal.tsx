@@ -96,6 +96,7 @@ export function CounterTerminal({
   const [discountType, setDiscountType] = useState<DiscountType>("percentage");
   const [discountValue, setDiscountValue] = useState("");
   const [payment, setPayment] = useState<PaymentChoice>({ method: "cash" });
+  const [customerPhone, setCustomerPhone] = useState("");
   const [result, setResult] = useState<CheckoutResult | null>(null);
   const [completed, setCompleted] = useState<Sale | null>(null);
   const [submitting, startCheckout] = useTransition();
@@ -142,11 +143,12 @@ export function CounterTerminal({
   function holdSale() {
     if (basket.length === 0) return;
     const label = window.prompt(t("hold.promptLabel"), payment.customer?.name ?? "") ?? "";
-    const entry = newHeldSale(label.trim() || t("hold.unnamed", { n: held.length + 1 }), basket, discountType, discountValue);
+    const entry = newHeldSale(label.trim() || t("hold.unnamed", { n: held.length + 1 }), basket, discountType, discountValue, customerPhone);
     const next = [entry, ...held];
     setHeld(next);
     saveHeldSales(next);
     setBasket([]);
+    setCustomerPhone("");
     setDiscountValue("");
     setPayment({ method: "cash" });
     setResult(null);
@@ -156,7 +158,7 @@ export function CounterTerminal({
     // Anything in the basket now is parked in its place, so nothing is lost.
     const rest = held.filter((h) => h.id !== entry.id);
     const next = basket.length > 0
-      ? [newHeldSale(t("hold.unnamed", { n: rest.length + 1 }), basket, discountType, discountValue), ...rest]
+      ? [newHeldSale(t("hold.unnamed", { n: rest.length + 1 }), basket, discountType, discountValue, customerPhone), ...rest]
       : rest;
     setHeld(next);
     saveHeldSales(next);
@@ -164,6 +166,7 @@ export function CounterTerminal({
       ...line,
       minimumPrice: line.minimumPrice ?? null,
     })));
+    setCustomerPhone(entry.customerPhone ?? "");
     setDiscountType(entry.discountType);
     setDiscountValue(entry.discountValue);
     setResult(null);
@@ -256,6 +259,7 @@ export function CounterTerminal({
   }
 
   function removeItem(variantId: number) {
+    if (basket.length === 1) setCustomerPhone("");
     setBasket((current) => current.filter((line) => line.variantId !== variantId));
     setResult(null);
   }
@@ -512,6 +516,9 @@ export function CounterTerminal({
         bkash_trx_id: payment.method === "bkash" ? payment.bkashTrxId : undefined,
         bank_name: payment.method === "bank" ? payment.bankName : undefined,
         customer_id: payment.method === "due" ? payment.customer?.id : undefined,
+        customer_phone: payment.method === "due"
+          ? payment.customer?.phone ?? undefined
+          : customerPhone.trim() || undefined,
         paid_now: payment.method === "due" ? payment.paidNow : undefined,
         paid_now_method: payment.method === "due" && payment.paidNow !== undefined ? payment.paidNowMethod ?? "cash" : undefined,
       });
@@ -520,6 +527,7 @@ export function CounterTerminal({
       if (response.status === "success") {
         setCompleted(response.sale);
         setBasket([]);
+        setCustomerPhone("");
         setDiscountValue("");
         setPayment({ method: "cash" });
       }
@@ -886,6 +894,21 @@ export function CounterTerminal({
                     onChange={setPayment}
                     bankNames={bankNames}
                   />
+                  {payment.method !== "due" && (
+                    <label htmlFor="sale-customer-phone" className="mt-3 block text-sm">
+                      <span className="mb-1 block text-muted">{t("pos.customerPhone")}</span>
+                      <input
+                        id="sale-customer-phone"
+                        type="tel"
+                        autoComplete="tel"
+                        maxLength={20}
+                        value={customerPhone}
+                        onChange={(event) => setCustomerPhone(event.target.value)}
+                        placeholder={t("pos.customerPhone")}
+                        className="h-10 w-full rounded-lg border border-border bg-surface px-3 text-sm focus:border-primary focus:outline-2 focus:outline-primary/30"
+                      />
+                    </label>
+                  )}
                   {paymentError && <p className="mt-2 text-xs text-danger">{paymentError}</p>}
                 </div>
 

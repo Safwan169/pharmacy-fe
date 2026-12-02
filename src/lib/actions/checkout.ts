@@ -21,6 +21,7 @@ export interface CheckoutRequest {
   bkash_trx_id?: string;
   bank_name?: string;
   customer_id?: number;
+  customer_phone?: string;
   /** Due only: part of the bill settled at the counter. */
   paid_now?: number;
   paid_now_method?: "cash" | "bkash";
@@ -70,6 +71,7 @@ export async function checkout(request: CheckoutRequest): Promise<CheckoutResult
         ...(request.bkash_trx_id ? { bkash_trx_id: request.bkash_trx_id } : {}),
         ...(request.bank_name ? { bank_name: request.bank_name } : {}),
         ...(request.customer_id !== undefined ? { customer_id: request.customer_id } : {}),
+        ...(request.customer_phone ? { customer_phone: request.customer_phone } : {}),
         ...(request.paid_now !== undefined ? { paid_now: request.paid_now } : {}),
         ...(request.paid_now !== undefined ? { paid_now_method: request.paid_now_method ?? "cash" } : {}),
       },

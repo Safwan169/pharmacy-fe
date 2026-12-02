@@ -182,6 +182,7 @@ export interface StockReceipt {
   receiptNumber: string;
   sourceType: "supplier" | "borrow" | "uncounted_old";
   sourceName: string | null;
+  sourcePhone: string | null;
   supplierId: number | null;
   supplier: Supplier | null;
   supplierInvoiceNo: string | null;
@@ -482,6 +483,7 @@ export interface Sale {
   paymentMethod: PaymentMethod | string;
   customerId: number | null;
   customer?: Customer | null;
+  customerPhoneSnapshot?: string | null;
   amountTendered: number | null;
   changeGiven: number | null;
   bkashTrxId: string | null;

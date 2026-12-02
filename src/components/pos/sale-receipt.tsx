@@ -139,6 +139,12 @@ export function SaleReceipt({
                 })}`}
               />
             )}
+            {(sale.customerPhoneSnapshot || sale.customer?.phone) && (
+              <Row
+                label={t("receipt.customerPhone")}
+                value={sale.customerPhoneSnapshot || sale.customer?.phone || ""}
+              />
+            )}
           </dl>
 
           <div className="space-y-2">

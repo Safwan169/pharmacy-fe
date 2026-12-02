@@ -137,6 +137,11 @@ async function ReceiptList({ filters }: { filters: ReceiptFilters }) {
                 <Td className="text-muted">{formatDate(r.receivedAt)}</Td>
                 <Td className="max-w-[12rem]">
                   <span className="block truncate" title={source}>{source}</span>
+                  {r.sourceType === "borrow" && r.sourcePhone && (
+                    <span className="block truncate text-xs text-muted">
+                      {r.sourcePhone}
+                    </span>
+                  )}
                 </Td>
                 <Td className="hidden text-muted sm:table-cell">{r.supplierInvoiceNo ?? "—"}</Td>
                 <Td className="text-right font-semibold tabular-nums">{formatCurrency(r.totalCost)}</Td>

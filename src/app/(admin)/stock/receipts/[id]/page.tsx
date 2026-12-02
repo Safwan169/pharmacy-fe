@@ -95,6 +95,12 @@ export default async function ReceiptDetailPage({ params }: PageProps<"/stock/re
           <CardHeader title={t("catalogue.details")} />
           <CardBody className="space-y-3 text-sm">
             <Row label={t("deliveries.source")} value={source} />
+            {receipt.sourceType === "borrow" && receipt.sourcePhone && (
+              <Row
+                label={t("deliveries.sourcePhone")}
+                value={receipt.sourcePhone}
+              />
+            )}
             <Row label={t("deliveries.theirInvoice")} value={receipt.supplierInvoiceNo ?? "—"} />
             <Row label={t("deliveries.entered")} value={formatDateTime(receipt.createdAt)} />
             <Row label={t("receipt.by")} value={receipt.createdBy?.email ?? "—"} />
