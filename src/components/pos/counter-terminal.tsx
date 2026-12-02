@@ -248,8 +248,52 @@ export function CounterTerminal({
     beep();
   }, [fly]);
 
+  const addFavouriteItem = useCallback((
+    item: CounterSearchResult,
+    unit: CounterUnit,
+    quantity = 1,
+    from?: HTMLElement,
+  ) => {
+    if ((item.stock ?? 0) <= 0) {
+      void searchHandle.current?.openSource(item.id, unit.id, from, true);
+      return;
+    }
+    addItem(item, unit, quantity, from);
+  }, [addItem]);
+
   function setQuantity(variantId: number, quantity: number) {
     if (quantity < 1) return;
+    const line = basket.find((row) => row.variantId === variantId);
+    if (!line) return;
+    if (line.stockSource === undefined) {
+      const availableQuantity = Math.floor(line.stockAtAdd / line.qtyInBase);
+      if (quantity > availableQuantity) {
+        const quantityToAdd = quantity - availableQuantity;
+        if (availableQuantity > 0) {
+          setBasket((current) =>
+            current.map((row) =>
+              row.variantId === variantId
+                ? { ...row, quantity: availableQuantity }
+                : row,
+            ),
+          );
+        } else {
+          setBasket((current) =>
+            current.filter((row) => row.variantId !== variantId),
+          );
+          if (basket.length === 1) setCustomerPhone("");
+        }
+        setResult(null);
+        void searchHandle.current?.openSource(
+          line.variantId,
+          line.unitId,
+          undefined,
+          false,
+          quantityToAdd,
+        );
+        return;
+      }
+    }
     setBasket((current) =>
       current.map((line) =>
         line.variantId === variantId ? { ...line, quantity } : line,
@@ -274,6 +318,41 @@ export function CounterTerminal({
     );
     setResult(null);
   }
+
+  useEffect(() => {
+    const line = basket.find(
+      (row) =>
+        row.stockSource === undefined &&
+        row.quantity * row.qtyInBase > row.stockAtAdd,
+    );
+    if (!line) return;
+
+    const search = searchHandle.current;
+    if (!search) return;
+    const availableQuantity = Math.floor(line.stockAtAdd / line.qtyInBase);
+    const quantityToAdd = line.quantity - availableQuantity;
+    if (availableQuantity > 0) {
+      setBasket((current) =>
+        current.map((row) =>
+          row.variantId === line.variantId
+            ? { ...row, quantity: availableQuantity }
+            : row,
+        ),
+      );
+    } else {
+      setBasket((current) =>
+        current.filter((row) => row.variantId !== line.variantId),
+      );
+      if (basket.length === 1) setCustomerPhone("");
+    }
+    void search.openSource(
+      line.variantId,
+      line.unitId,
+      undefined,
+      false,
+      quantityToAdd,
+    );
+  }, [basket]);
 
   // The flash is a one-shot; clearing it means a later re-render (a quantity
   // tweak, say) doesn't replay it.
@@ -356,7 +435,7 @@ export function CounterTerminal({
           tileTimer.current = setTimeout(() => {
             if (searchHandle.current?.term() !== digit) return;
             searchHandle.current.clear();
-            addItem(item, item.units.find((u) => u.isDefault) ?? item.units[0]);
+            addFavouriteItem(item, item.units.find((u) => u.isDefault) ?? item.units[0]);
           }, 150);
           return;
         }
@@ -426,7 +505,7 @@ export function CounterTerminal({
     }
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [basket, lineCursor, favourites, addItem, completed, showKeys, returning]);
+  }, [basket, lineCursor, favourites, addFavouriteItem, completed, showKeys, returning]);
 
   const subtotal = basket.reduce((sum, line) => sum + splitLine(line).total, 0);
   const globalDiscountActive = discountValue.trim() !== "" && Number.isFinite(Number(discountValue)) && Number(discountValue) > 0;
@@ -585,7 +664,7 @@ export function CounterTerminal({
           handleRef={searchHandle}
           onInvoiceScanned={openReturnFor}
         />
-        <Favourites items={favourites} onSelect={addItem} onShowKeys={() => setShowKeys(true)} />
+        <Favourites items={favourites} onSelect={addFavouriteItem} onShowKeys={() => setShowKeys(true)} />
       </div>
 
       <div id="basket" className="scroll-mt-4 pb-16 lg:pb-0 lg:sticky lg:top-2 lg:col-span-2 lg:self-start">
@@ -957,7 +1036,7 @@ function QuantityButton({
   children,
 }: {
   label: string;
-  onClick: () => void;
+  onClick: React.MouseEventHandler<HTMLButtonElement>;
   disabled?: boolean;
   children: React.ReactNode;
 }) {
@@ -1133,7 +1212,13 @@ export interface SearchHandle {
   hasResults(): boolean;
   move(delta: number): void;
   cycleUnit(): void;
-  openSource(variantId: number, unitId: number, from?: HTMLElement, addToBasket?: boolean): Promise<void>;
+  openSource(
+    variantId: number,
+    unitId: number,
+    from?: HTMLElement,
+    addToBasket?: boolean,
+    quantityToAdd?: number,
+  ): Promise<void>;
   /** Adds the highlighted medicine. True when something was added. */
   commit(): boolean;
   type(char: string): void;
@@ -1205,6 +1290,7 @@ function ItemSearch({
     item: CounterSearchResult;
     unit: CounterUnit;
     addToBasket: boolean;
+    quantityToAdd: number;
   } | null>(null);
   const [priceSetupItem, setPriceSetupItem] =
     useState<CounterSearchResult | null>(null);
@@ -1258,11 +1344,12 @@ function ItemSearch({
     unit: CounterUnit,
     from?: HTMLElement,
     addToBasket = true,
+    quantityToAdd = 0,
   ) => {
     focusReturnId.current = item.id;
     focusReturnElement.current = from ?? rowRefs.current.get(item.id) ?? null;
     setStockToast(null);
-    setOutOfStock({ item, unit, addToBasket });
+    setOutOfStock({ item, unit, addToBasket, quantityToAdd });
   }, []);
 
   // The term is mirrored in a ref so that keystrokes arriving faster than a
@@ -1455,7 +1542,13 @@ function ItemSearch({
           }));
         }
       },
-      async openSource(variantId, unitId, from, addToBasket = true) {
+      async openSource(
+        variantId,
+        unitId,
+        from,
+        addToBasket = true,
+        quantityToAdd = 0,
+      ) {
         let item = latest.current.results.find((result) => result.id === variantId);
         if (!item) {
           const lookup = await getCounterItemById(variantId);
@@ -1473,7 +1566,7 @@ function ItemSearch({
           setStockToast(t("pos.stockInPriceRequired"));
           return;
         }
-        openSourceModal(item, unit, from, addToBasket);
+        openSourceModal(item, unit, from, addToBasket, quantityToAdd);
       },
       commit() {
         const { current: item, currentUnit: unit, quantity: qty, activate: activateRow } = latest.current;
@@ -1802,6 +1895,7 @@ function ItemSearch({
             item={outOfStock.item}
             unit={outOfStock.unit}
             addToBasket={outOfStock.addToBasket}
+            initialQuantity={outOfStock.quantityToAdd}
             onDismiss={closeOutOfStock}
             onError={setStockToast}
             onAdded={(addedQuantity) => {
@@ -1819,6 +1913,18 @@ function ItemSearch({
                 onSelect(updatedItem, outOfStock.unit, addedQuantity, rowRefs.current.get(updatedItem.id));
               } else {
                 onStockIn(updatedItem);
+                const quantityToAdd = Math.min(
+                  outOfStock.quantityToAdd,
+                  addedQuantity,
+                );
+                if (quantityToAdd > 0) {
+                  onSelect(
+                    updatedItem,
+                    outOfStock.unit,
+                    quantityToAdd,
+                    rowRefs.current.get(updatedItem.id),
+                  );
+                }
               }
               closeOutOfStock();
             }}
@@ -2074,6 +2180,7 @@ function OutOfStockModal({
   item,
   unit,
   addToBasket,
+  initialQuantity,
   onDismiss,
   onError,
   onAdded,
@@ -2081,13 +2188,14 @@ function OutOfStockModal({
   item: CounterSearchResult;
   unit: CounterUnit;
   addToBasket: boolean;
+  initialQuantity: number;
   onDismiss: () => void;
   onError: (message: string) => void;
   onAdded: (quantity: number) => void;
 }) {
   const t = useT();
   const [source, setSource] = useState<"borrow" | "uncounted_old">("borrow");
-  const [quantity, setQuantity] = useState("1");
+  const [quantity, setQuantity] = useState(String(initialQuantity || 1));
   const [storeName, setStoreName] = useState("");
   const [storeNames, setStoreNames] = useState<string[]>([]);
   const [storesLoading, setStoresLoading] = useState(true);
