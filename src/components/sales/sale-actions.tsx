@@ -115,7 +115,7 @@ function ReturnPanel({ sale, items }: { sale: Sale; items: SaleItem[] }) {
     const share = storedDiscounts === Math.round(sale.discountAmount * 100)
       ? item.discountAmount
       : subtotal === 0 ? 0 : (sale.discountAmount * item.lineTotal) / subtotal;
-    return ((item.lineTotal - share) * n) / item.quantity;
+    return Math.ceil(Math.round(((item.lineTotal - share) * n / item.quantity) * 100) / 100);
   };
   const refundTotal = lines.reduce((sum, l) => sum + refundFor(l.item, l.quantity), 0);
 

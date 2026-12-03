@@ -38,10 +38,15 @@ export interface HeldLine {
  * the API applies at checkout.
  */
 export function splitLine(line: Pick<HeldLine, "unitPrice" | "nextPrice" | "qtyInBase" | "quantity">) {
-  if (!line.nextPrice) return { oldUnits: line.quantity, newUnits: 0, total: line.unitPrice * line.quantity };
+  if (!line.nextPrice) {
+    const total = Math.ceil(Math.round(line.unitPrice * 100) * line.quantity / 100);
+    return { oldUnits: line.quantity, newUnits: 0, total };
+  }
   const oldUnits = Math.min(line.quantity, Math.floor(line.nextPrice.oldStockLeft / line.qtyInBase));
   const newUnits = line.quantity - oldUnits;
-  return { oldUnits, newUnits, total: oldUnits * line.unitPrice + newUnits * line.nextPrice.price };
+  const oldTotal = Math.ceil(Math.round(line.unitPrice * 100) * oldUnits / 100);
+  const newTotal = Math.ceil(Math.round(line.nextPrice.price * 100) * newUnits / 100);
+  return { oldUnits, newUnits, total: oldTotal + newTotal };
 }
 
 const KEY = "pharmacy.heldSales";

@@ -516,13 +516,14 @@ export function CounterTerminal({
       ...segment,
       floor: line.minimumPrice === null ? 0 : line.minimumPrice * line.qtyInBase,
     })));
-    const weights = segments.map((segment) => Math.round(segment.unitPrice * 100) * segment.quantity);
+    const weights = segments.map((segment) =>
+      Math.ceil(Math.round(segment.unitPrice * 100) * segment.quantity / 100) * 100
+    );
     const subtotalMinor = weights.reduce((sum, weight) => sum + weight, 0);
     if (subtotalMinor <= 0) return 0;
-    const requestedMinorRaw = discountType === "percentage"
-      ? Math.round((subtotalMinor * Math.min(parsedDiscount, 100)) / 100)
-      : Math.min(Math.round(parsedDiscount * 100), subtotalMinor);
-    const requestedTaka = Math.round(requestedMinorRaw / 100);
+    const requestedTaka = discountType === "percentage"
+      ? Math.ceil(Math.round(subtotalMinor * Math.min(parsedDiscount, 100) / 100) / 100)
+      : Math.min(Math.ceil(parsedDiscount), subtotalMinor / 100);
     const exactShares = weights.map((weight) => (requestedTaka * weight) / subtotalMinor);
     const shares = exactShares.map(Math.floor);
     const remainder = requestedTaka - shares.reduce((sum, value) => sum + value, 0);

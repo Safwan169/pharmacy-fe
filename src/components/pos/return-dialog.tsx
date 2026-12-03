@@ -32,7 +32,7 @@ function refundFor(sale: Sale, item: SaleItem, count: number) {
   const share = storedDiscounts === Math.round(sale.discountAmount * 100)
     ? item.discountAmount
     : sale.subtotal === 0 ? 0 : (sale.discountAmount * item.lineTotal) / sale.subtotal;
-  return ((item.lineTotal - share) * count) / item.quantity;
+  return Math.ceil(Math.round(((item.lineTotal - share) * count / item.quantity) * 100) / 100);
 }
 
 /** Money goes back the way it came, unless it was on credit. */
